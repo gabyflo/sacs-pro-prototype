@@ -271,7 +271,7 @@ export default function NewNote() {
           <div className="px-[0px] pt-[24px] pb-[0px]">
             <textarea
               readOnly
-              onClick={goToEditor}
+              onClick={() => navigate("/editor/texto", { state: { typeTitle: true } })}
               placeholder="Teclea o pega el título de la nota"
               className="w-full resize-none outline-none overflow-hidden font-['Roboto',sans-serif] font-medium text-[35px] leading-[1.2] placeholder-[#b1b1b1] text-[#b1b1b1] cursor-text"
               style={{ caretColor: "#5c96f6" }}

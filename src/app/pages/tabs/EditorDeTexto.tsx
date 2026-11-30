@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect, useLayoutEffect } from "react";
-import { useOutletContext } from "react-router";
+import { useOutletContext, useLocation } from "react-router";
 import svgPaths from "../../../imports/MacBookPro161/svg-0qah9wh58v";
 import svgPaths164 from "../../../imports/MacBookPro164/svg-oywnd1b1en";
 import svgPaths1641 from "../../../imports/MacBookPro164-1/svg-c4ntp5eeyk";
@@ -327,6 +327,9 @@ function ParagraphBlock({ block, pendingFocusRef, onContentChange, onFocus, onBl
 
 // ── Editor De Texto ───────────────────────────────────────────────────────────
 
+const DEMO_TITLE = "Cinco hábitos que están transformando la productividad remota en 2026";
+const DEMO_SUBTITLE = "Equipos distribuidos reportan mejoras de hasta 30% en entregas al adoptar estas prácticas";
+
 export default function EditorDeTexto() {
   const { title, setTitle, subtitle, setSubtitle } = useOutletContext<EditorContext>();
 
@@ -347,7 +350,11 @@ export default function EditorDeTexto() {
     { id: "b14", type: "paragraph", content: "Los equipos que adoptaron al menos tres de estas prácticas reportaron una mejora del 30% en cumplimiento de plazos durante los últimos seis meses, junto con una reducción notable en el número de reuniones semanales. El dato más interesante: la satisfacción laboral también subió, sugiriendo que estos hábitos no solo mejoran los números, sino también la experiencia diaria del equipo." },
   ];
 
-  const [blocks, setBlocks] = useState<Block[]>(INITIAL_BLOCKS);
+  // Arrived by clicking the empty title on "Nueva Nota": demo mode types title + subtitle, then reveals the body.
+  const location = useLocation();
+  const autoType = Boolean((location.state as { typeTitle?: boolean } | null)?.typeTitle);
+
+  const [blocks, setBlocks] = useState<Block[]>(autoType ? [] : INITIAL_BLOCKS);
   const [focusedBlockId, setFocusedBlockId] = useState<string | null>(null);
   const [hoveredBlockIndex, setHoveredBlockIndex] = useState<number | null>(null);
   const [openPaletteIndex, setOpenPaletteIndex] = useState<number | null>(null);
@@ -376,6 +383,68 @@ export default function EditorDeTexto() {
     el.focus();
     el.setSelectionRange(el.value.length, el.value.length);
   }, []);
+
+  // Demo: clicking an empty title/subtitle "types" the sample text character by character.
+  const typingTimer = useRef<number | null>(null);
+  const stopTyping = useCallback(() => {
+    if (typingTimer.current !== null) { clearTimeout(typingTimer.current); typingTimer.current = null; }
+  }, []);
+  useEffect(() => stopTyping, [stopTyping]);
+
+  const typeInto = useCallback((
+    el: HTMLTextAreaElement | null,
+    text: string,
+    set: (s: string) => void,
+    startDelay: number,
+    onDone?: () => void,
+  ) => {
+    let i = 0;
+    const step = () => {
+      if (i === 0) el?.focus();
+      i += 1;
+      set(text.slice(0, i));
+      if (i >= text.length) { typingTimer.current = null; onDone?.(); return; }
+      // Slightly irregular rhythm, with a short pause after spaces, so it reads as human typing.
+      const delay = 35 + Math.random() * 45 + (text[i - 1] === " " ? 60 : 0);
+      typingTimer.current = window.setTimeout(step, delay);
+    };
+    typingTimer.current = window.setTimeout(step, startDelay);
+  }, []);
+
+  const typeDemoSubtitle = useCallback((startDelay = 250) => {
+    if (subtitle || typingTimer.current !== null) return;
+    typeInto(subtitleRef.current, DEMO_SUBTITLE, setSubtitle, startDelay);
+  }, [subtitle, setSubtitle, typeInto]);
+
+  // Body appears block by block (each one fades/slides in), like content being pasted in.
+  const revealBody = useCallback((startDelay: number) => {
+    let i = 0;
+    const step = () => {
+      const next = INITIAL_BLOCKS[i];
+      setBlocks(prev => (prev.some(b => b.id === next.id) ? prev : [...prev, next]));
+      i += 1;
+      if (i >= INITIAL_BLOCKS.length) { typingTimer.current = null; return; }
+      typingTimer.current = window.setTimeout(step, 220);
+    };
+    typingTimer.current = window.setTimeout(step, startDelay);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const typeDemoTitle = useCallback(() => {
+    if (title || typingTimer.current !== null) return;
+    // After the title, pause briefly and continue with the subtitle (if still empty), then the body.
+    typeInto(titleRef.current, DEMO_TITLE, setTitle, 250, () => {
+      if (subtitle) return;
+      typeInto(subtitleRef.current, DEMO_SUBTITLE, setSubtitle, 500, () => {
+        if (blocks.length === 0) revealBody(600);
+      });
+    });
+  }, [title, subtitle, blocks.length, setTitle, setSubtitle, typeInto, revealBody]);
+
+  useEffect(() => {
+    if (autoType) typeDemoTitle();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoType]);
 
   const handleCanvasClick = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
     if (e.target !== canvasRef.current) return;
@@ -483,7 +552,9 @@ export default function EditorDeTexto() {
             style={{ caretColor: "#5c96f6" }}
             placeholder="Teclea o pega el título de la nota"
             value={title}
+            onMouseDown={typeDemoTitle}
             onChange={e => {
+              stopTyping();
               setTitle(e.target.value);
               e.target.style.height = "auto";
               e.target.style.height = e.target.scrollHeight + "px";
@@ -499,7 +570,9 @@ export default function EditorDeTexto() {
             style={{ caretColor: "#5c96f6" }}
             placeholder="Teclea o pega el subtítulo de la nota"
             value={subtitle}
+            onMouseDown={() => typeDemoSubtitle()}
             onChange={e => {
+              stopTyping();
               setSubtitle(e.target.value);
               e.target.style.height = "auto";
               e.target.style.height = e.target.scrollHeight + "px";
@@ -511,7 +584,7 @@ export default function EditorDeTexto() {
         {blocks.map((block, i) => (
           <div
             key={block.id}
-            className="relative"
+            className={`relative ${autoType ? "animate-in fade-in slide-in-from-bottom-2 duration-500" : ""}`}
             onMouseEnter={() => setHoveredBlockIndex(i)}
             onMouseLeave={() => setHoveredBlockIndex(null)}
             onDragOver={(e) => { e.preventDefault(); setDragOverIndex(i); }}

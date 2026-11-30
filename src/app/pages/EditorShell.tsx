@@ -55,8 +55,10 @@ export default function EditorShell() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const [title, setTitle] = useState("Cinco hábitos que están transformando la productividad remota en 2026");
-  const [subtitle, setSubtitle] = useState("Equipos distribuidos reportan mejoras de hasta 30% en entregas al adoptar estas prácticas");
+  // Coming from the empty "Nueva Nota" title click: start blank so the editor can type the title live.
+  const startBlank = Boolean((location.state as { typeTitle?: boolean } | null)?.typeTitle);
+  const [title, setTitle] = useState(startBlank ? "" : "Cinco hábitos que están transformando la productividad remota en 2026");
+  const [subtitle, setSubtitle] = useState(startBlank ? "" : "Equipos distribuidos reportan mejoras de hasta 30% en entregas al adoptar estas prácticas");
   const [isSaving, setIsSaving] = useState(false);
   const [showPublishMenu, setShowPublishMenu] = useState(false);
   const [showHeaderDotsMenu, setShowHeaderDotsMenu] = useState(false);
