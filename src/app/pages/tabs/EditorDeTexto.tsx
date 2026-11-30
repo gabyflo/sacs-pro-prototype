@@ -547,6 +547,7 @@ export default function EditorDeTexto() {
         {/* Title */}
         <div className="px-[0px] pt-[24px] pb-[0px]">
           <textarea
+            rows={1}
             ref={titleRef}
             className="w-full resize-none outline-none overflow-hidden font-['Roboto',sans-serif] font-medium text-[35px] leading-[1.2] placeholder-[#b1b1b1] text-[#373737]"
             style={{ caretColor: "#5c96f6" }}
@@ -565,6 +566,7 @@ export default function EditorDeTexto() {
         {/* Subtitle */}
         <div className="pb-6 border-b border-[#f0f0f0]">
           <textarea
+            rows={1}
             ref={subtitleRef}
             className="w-full resize-none outline-none overflow-hidden font-['Roboto',sans-serif] font-normal text-[24px] leading-[1.35] placeholder-[#b1b1b1] text-[#373737]"
             style={{ caretColor: "#5c96f6" }}

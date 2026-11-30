@@ -240,7 +240,7 @@ export default function NewNote() {
 
       {/* Editor Area — placeholder state, click anywhere to start editing */}
       <div className="flex-1 overflow-y-auto bg-white">
-        <div className="max-w-4xl mx-auto px-16 pb-64 min-h-full">
+        <div className="max-w-4xl mx-auto pl-[100px] pr-16 pb-64 min-h-full">
           {/* Toolbar */}
           <div className="sticky top-0 bg-white border-b border-[#dadce0] py-1.5 flex items-center justify-center flex-wrap gap-0.5 z-10">
             {[
@@ -271,6 +271,7 @@ export default function NewNote() {
           <div className="px-[0px] pt-[24px] pb-[0px]">
             <textarea
               readOnly
+              rows={1}
               onClick={() => navigate("/editor/texto", { state: { typeTitle: true } })}
               placeholder="Teclea o pega el título de la nota"
               className="w-full resize-none outline-none overflow-hidden font-['Roboto',sans-serif] font-medium text-[35px] leading-[1.2] placeholder-[#b1b1b1] text-[#b1b1b1] cursor-text"
@@ -282,6 +283,7 @@ export default function NewNote() {
           <div className="pb-6 border-b border-[#f0f0f0]">
             <textarea
               readOnly
+              rows={1}
               onClick={goToEditor}
               placeholder="Teclea o pega el subtítulo de la nota"
               className="w-full resize-none outline-none overflow-hidden font-['Roboto',sans-serif] font-normal text-[24px] leading-[1.35] placeholder-[#b1b1b1] text-[#b1b1b1] cursor-text"
