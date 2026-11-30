@@ -2,6 +2,8 @@ import { useState, useEffect, useRef } from "react";
 import { Outlet, useNavigate, useLocation } from "react-router";
 import svgPaths from "../../imports/MacBookPro161/svg-0qah9wh58v";
 
+const SHOW_PREVIEW = false;
+
 function RefreshIcon() {
   return <svg fill="none" height="18" viewBox="0 0 17.6299 19.9582" width="18"><path d={svgPaths.p22ee372} fill="#373737" /></svg>;
 }
@@ -121,7 +123,8 @@ export default function EditorShell() {
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            <div className="flex items-center border border-[#dadce0] rounded-[6px] bg-white">
+            {/* Preview button hidden for now (set SHOW_PREVIEW to bring it back) */}
+            <div className={`${SHOW_PREVIEW ? "flex" : "hidden"} items-center border border-[#dadce0] rounded-[6px] bg-white`}>
               <button className="flex items-center gap-1 px-2 py-1.5 hover:bg-[#f5f5f5] rounded-l-[6px] transition-colors"><EyeIcon /></button>
               <div className="w-px h-5 bg-[#dadce0]" />
               <button className="px-2 py-1.5 hover:bg-[#f5f5f5] rounded-r-[6px] transition-colors"><CaretDownIcon /></button>

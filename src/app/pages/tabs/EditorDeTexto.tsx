@@ -5,6 +5,7 @@ import svgPaths164 from "../../../imports/MacBookPro164/svg-oywnd1b1en";
 import svgPaths1641 from "../../../imports/MacBookPro164-1/svg-c4ntp5eeyk";
 import IconActionsTrash from "../../../imports/IconActionsTrash/index";
 import type { EditorContext } from "../EditorShell";
+import { ImageBlock } from "../../components/ImageBlock";
 
 // ── Icons ─────────────────────────────────────────────────────────────────────
 
@@ -72,6 +73,7 @@ interface Block {
   id: string;
   type: BlockType;
   content: string;
+  demo?: boolean; // image block driven by the demo script
 }
 
 function newId() { return crypto.randomUUID(); }
@@ -325,6 +327,17 @@ function ParagraphBlock({ block, pendingFocusRef, onContentChange, onFocus, onBl
   );
 }
 
+// Smoothly center an element inside the editor's own vertical scroller.
+// (scrollIntoView would also scroll overflow-hidden ancestors sideways.)
+function scrollToCenter(el: HTMLElement | null) {
+  if (!el) return;
+  let sc = el.parentElement;
+  while (sc && !/(auto|scroll)/.test(getComputedStyle(sc).overflowY)) sc = sc.parentElement;
+  if (!sc) return;
+  const top = el.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop;
+  sc.scrollTo({ top: top - sc.clientHeight / 2 + el.offsetHeight / 2, behavior: "smooth" });
+}
+
 // ── Editor De Texto ───────────────────────────────────────────────────────────
 
 const DEMO_TITLE = "Cinco hábitos que están transformando la productividad remota en 2026";
@@ -358,9 +371,10 @@ export default function EditorDeTexto() {
   const [focusedBlockId, setFocusedBlockId] = useState<string | null>(null);
   const [hoveredBlockIndex, setHoveredBlockIndex] = useState<number | null>(null);
   const [openPaletteIndex, setOpenPaletteIndex] = useState<number | null>(null);
-  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+  // Pointer-based reorder: grab the handle, the block lifts and follows the cursor,
+  // a blue line marks where it will land. (Native HTML5 drag fights with contentEditable.)
+  const [drag, setDrag] = useState<{ from: number; dy: number; drop: number } | null>(null);
   const [showDeleteAlert, setShowDeleteAlert] = useState(false);
-  const dragStartIndex = useRef<number | null>(null);
 
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const subtitleRef = useRef<HTMLTextAreaElement>(null);
@@ -416,6 +430,29 @@ export default function EditorDeTexto() {
     typeInto(subtitleRef.current, DEMO_SUBTITLE, setSubtitle, startDelay);
   }, [subtitle, setSubtitle, typeInto]);
 
+  // Demo step after the body: hover a paragraph, open "+", pick Imagen, and the image card runs its own upload script.
+  const [demoHighlight, setDemoHighlight] = useState<BlockType | null>(null);
+  const demoTimers = useRef<number[]>([]);
+  useEffect(() => () => demoTimers.current.forEach(clearTimeout), []);
+  const runImageDemo = useCallback(() => {
+    const at = (ms: number, fn: () => void) => demoTimers.current.push(window.setTimeout(fn, ms));
+    const target = 1; // insert after "El trabajo remoto dejó de ser…"
+    at(900, () => {
+      setHoveredBlockIndex(target);
+      scrollToCenter(document.querySelectorAll<HTMLElement>("[data-block-row]")[target]);
+    });
+    at(1700, () => setOpenPaletteIndex(target));
+    at(2400, () => setDemoHighlight("image"));
+    at(3100, () => {
+      const id = newId();
+      setDemoHighlight(null);
+      setOpenPaletteIndex(null);
+      setHoveredBlockIndex(null);
+      setBlocks(prev => { const next = [...prev]; next.splice(target + 1, 0, { id, type: "image", content: "", demo: true }); return next; });
+      at(80, () => scrollToCenter(document.querySelector<HTMLElement>(`[data-image-block="${id}"]`)));
+    });
+  }, []);
+
   // Body appears block by block (each one fades/slides in), like content being pasted in.
   const revealBody = useCallback((startDelay: number) => {
     let i = 0;
@@ -423,7 +460,7 @@ export default function EditorDeTexto() {
       const next = INITIAL_BLOCKS[i];
       setBlocks(prev => (prev.some(b => b.id === next.id) ? prev : [...prev, next]));
       i += 1;
-      if (i >= INITIAL_BLOCKS.length) { typingTimer.current = null; return; }
+      if (i >= INITIAL_BLOCKS.length) { typingTimer.current = null; runImageDemo(); return; }
       typingTimer.current = window.setTimeout(step, 220);
     };
     typingTimer.current = window.setTimeout(step, startDelay);
@@ -448,7 +485,7 @@ export default function EditorDeTexto() {
 
   const handleCanvasClick = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
     if (e.target !== canvasRef.current) return;
-    const editable = canvasRef.current?.querySelectorAll<HTMLDivElement>("[contenteditable]");
+    const editable = canvasRef.current?.querySelectorAll<HTMLDivElement>('[contenteditable="true"]');
     if (!editable || editable.length === 0) return;
     const last = editable[editable.length - 1];
     last.focus();
@@ -486,6 +523,33 @@ export default function EditorDeTexto() {
     });
   }, []);
 
+  const startBlockDrag = useCallback((from: number, e: React.PointerEvent) => {
+    e.preventDefault();
+    (document.activeElement as HTMLElement | null)?.blur();
+    const startY = e.clientY;
+    // Snapshot block midpoints at drag start; insertion index = first block whose middle is below the cursor.
+    const rows = Array.from(canvasRef.current?.querySelectorAll<HTMLElement>("[data-block-row]") ?? []);
+    const mids = rows.map(r => { const b = r.getBoundingClientRect(); return b.top + b.height / 2; });
+    const dropAt = (y: number) => { const i = mids.findIndex(m => y < m); return i === -1 ? mids.length : i; };
+
+    setDrag({ from, dy: 0, drop: from });
+    document.body.style.cursor = "grabbing";
+    document.body.style.userSelect = "none";
+
+    const move = (ev: PointerEvent) => setDrag({ from, dy: ev.clientY - startY, drop: dropAt(ev.clientY) });
+    const up = (ev: PointerEvent) => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+      const drop = dropAt(ev.clientY);
+      setDrag(null);
+      reorderBlock(from, drop > from ? drop - 1 : drop);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  }, [reorderBlock]);
+
   useEffect(() => {
     function handle(e: MouseEvent) {
       const palette = document.getElementById("block-palette-popup");
@@ -505,7 +569,7 @@ export default function EditorDeTexto() {
         onKeyDown={(e) => {
           if ((e.metaKey || e.ctrlKey) && e.key === "a") {
             e.preventDefault();
-            const editables = canvasRef.current?.querySelectorAll<HTMLElement>("[contenteditable]");
+            const editables = canvasRef.current?.querySelectorAll<HTMLElement>('[contenteditable="true"]');
             if (!editables || editables.length === 0) return;
             const range = document.createRange();
             range.setStart(editables[0], 0);
@@ -586,21 +650,24 @@ export default function EditorDeTexto() {
         {blocks.map((block, i) => (
           <div
             key={block.id}
-            className={`relative ${autoType ? "animate-in fade-in slide-in-from-bottom-2 duration-500" : ""}`}
-            onMouseEnter={() => setHoveredBlockIndex(i)}
-            onMouseLeave={() => setHoveredBlockIndex(null)}
-            onDragOver={(e) => { e.preventDefault(); setDragOverIndex(i); }}
-            onDragLeave={() => setDragOverIndex(null)}
-            onDrop={() => { if (dragStartIndex.current !== null) { reorderBlock(dragStartIndex.current, i); } setDragOverIndex(null); }}
+            data-block-row
+            className={`relative ${autoType ? "animate-in fade-in slide-in-from-bottom-2 duration-500" : ""} ${drag?.from === i ? "z-20 bg-white rounded-[6px] shadow-[0_8px_24px_rgba(0,0,0,0.14)] opacity-95" : ""}`}
+            style={drag?.from === i ? { transform: `translateY(${drag.dy}px)` } : undefined}
+            onMouseEnter={() => !drag && setHoveredBlockIndex(i)}
+            onMouseLeave={() => !drag && setHoveredBlockIndex(null)}
           >
-            {/* Drop indicator */}
-            {dragOverIndex === i && dragStartIndex.current !== i && (
-              <div className="absolute top-0 left-0 right-0 h-[2px] bg-[#5c96f6] rounded pointer-events-none z-10" />
+            {/* Drop indicator (above this block) */}
+            {drag && drag.drop === i && drag.drop !== drag.from && drag.drop !== drag.from + 1 && (
+              <div className="absolute -top-[2px] left-0 right-0 h-[3px] bg-[#5c96f6] rounded pointer-events-none z-10" />
+            )}
+            {/* Drop indicator (after the last block) */}
+            {drag && i === blocks.length - 1 && drag.drop === blocks.length && drag.from !== i && (
+              <div className="absolute -bottom-[2px] left-0 right-0 h-[3px] bg-[#5c96f6] rounded pointer-events-none z-10" />
             )}
 
             {/* Left gutter controls */}
             <div
-              className={`absolute flex items-center gap-0.5 transition-opacity duration-100 ${hoveredBlockIndex === i || focusedBlockId === block.id ? "opacity-100" : "opacity-0 pointer-events-none"}`}
+              className={`absolute flex items-center gap-0.5 transition-opacity duration-100 ${(drag ? drag.from === i : hoveredBlockIndex === i || focusedBlockId === block.id) ? "opacity-100" : "opacity-0 pointer-events-none"}`}
               style={{ left: -92, top: 0 }}
             >
               <button
@@ -612,10 +679,8 @@ export default function EditorDeTexto() {
                 <SmallPlusIcon />
               </button>
               <button
-                draggable
-                onDragStart={() => { dragStartIndex.current = i; }}
-                onDragEnd={() => { dragStartIndex.current = null; setDragOverIndex(null); }}
-                className="flex items-center justify-center w-[42px] h-[42px] rounded hover:bg-[#f0f0f0] text-[#bbb] hover:text-[#585858] cursor-grab active:cursor-grabbing transition-colors"
+                onPointerDown={(e) => startBlockDrag(i, e)}
+                className="flex items-center justify-center w-[42px] h-[42px] rounded hover:bg-[#f0f0f0] text-[#bbb] hover:text-[#585858] cursor-grab active:cursor-grabbing transition-colors touch-none"
                 title="Mover bloque"
               >
                 <DragHandleIcon />
@@ -633,8 +698,8 @@ export default function EditorDeTexto() {
                   <button
                     key={type}
                     title={label}
-                    onClick={() => { insertBlock(i, type, true); setOpenPaletteIndex(null); }}
-                    className="flex items-center justify-center w-8 h-8 rounded hover:bg-[#e9ecef] text-[#373737] transition-colors"
+                    onClick={() => { insertBlock(i, type, type !== "image"); setOpenPaletteIndex(null); }}
+                    className={`flex items-center justify-center w-8 h-8 rounded hover:bg-[#e9ecef] text-[#373737] transition-colors ${demoHighlight === type ? "bg-[#d9e7fd] ring-2 ring-[#5c96f6]" : ""}`}
                   >
                     {icon}
                   </button>
@@ -642,14 +707,27 @@ export default function EditorDeTexto() {
               </div>
             )}
 
-            <ParagraphBlock
-              block={block}
-              pendingFocusRef={pendingFocusRef}
-              onContentChange={updateBlockContent}
-              onFocus={(id) => { setFocusedBlockId(id); setOpenPaletteIndex(null); }}
-              onBlur={() => setFocusedBlockId(null)}
-              onEnter={() => insertBlock(i, "paragraph", true)}
-            />
+            {block.type === "image" ? (
+              <div data-image-block={block.id}>
+                <ImageBlock
+                  content={block.content}
+                  demo={block.demo}
+                  onChange={(c) => updateBlockContent(block.id, c)}
+                  onRemove={() => updateBlockContent(block.id, "__DELETE__")}
+                  onUp={() => reorderBlock(i, Math.max(0, i - 1))}
+                  onDown={() => reorderBlock(i, Math.min(blocks.length - 1, i + 1))}
+                />
+              </div>
+            ) : (
+              <ParagraphBlock
+                block={block}
+                pendingFocusRef={pendingFocusRef}
+                onContentChange={updateBlockContent}
+                onFocus={(id) => { setFocusedBlockId(id); setOpenPaletteIndex(null); }}
+                onBlur={() => setFocusedBlockId(null)}
+                onEnter={() => insertBlock(i, "paragraph", true)}
+              />
+            )}
           </div>
         ))}
 

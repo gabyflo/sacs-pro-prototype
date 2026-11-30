@@ -2,6 +2,8 @@ import { useState, useRef } from "react";
 import { useNavigate } from "react-router";
 import svgPaths from "../../imports/MacBookPro164-1/svg-c4ntp5eeyk";
 
+const SHOW_PREVIEW = false;
+
 // ── Icons ────────────────────────────────────────────────────────────────────
 
 function RefreshCloudIcon() {
@@ -190,7 +192,8 @@ export default function NewNote() {
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            <div className="flex items-center border border-[#dadce0] rounded-[6px] bg-white">
+            {/* Preview button hidden for now (set SHOW_PREVIEW to bring it back) */}
+            <div className={`${SHOW_PREVIEW ? "flex" : "hidden"} items-center border border-[#dadce0] rounded-[6px] bg-white`}>
               <button className="flex items-center gap-1 px-2 py-1.5 hover:bg-[#f5f5f5] rounded-l-[6px] transition-colors"><EyeIcon /></button>
               <div className="w-px h-5 bg-[#dadce0]" />
               <button className="px-2 py-1.5 hover:bg-[#f5f5f5] rounded-r-[6px] transition-colors"><CaretDownSvg /></button>
