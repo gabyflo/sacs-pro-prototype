@@ -34,4 +34,7 @@ export const router = createBrowserRouter([
       },
     ],
   },
-]);
+], {
+  // Matches Vite's `base` so routes work when hosted under a subpath (GitHub Pages).
+  basename: import.meta.env.BASE_URL.replace(/\/$/, "") || "/",
+});
