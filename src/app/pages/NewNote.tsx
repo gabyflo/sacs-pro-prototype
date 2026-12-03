@@ -2,7 +2,7 @@ import { useState, useRef } from "react";
 import { useNavigate } from "react-router";
 import svgPaths from "../../imports/MacBookPro164-1/svg-c4ntp5eeyk";
 
-const SHOW_PREVIEW = false;
+const SHOW_PREVIEW = true;
 
 // ── Icons ────────────────────────────────────────────────────────────────────
 

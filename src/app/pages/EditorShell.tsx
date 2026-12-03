@@ -2,7 +2,10 @@ import { useState, useEffect, useRef } from "react";
 import { Outlet, useNavigate, useLocation } from "react-router";
 import svgPaths from "../../imports/MacBookPro161/svg-0qah9wh58v";
 
-const SHOW_PREVIEW = false;
+import NotePreview, { type PreviewMode } from "../components/NotePreview";
+import { INITIAL_BLOCKS, type Block, type NoteFile, type NoteImage } from "../noteData";
+
+const SHOW_PREVIEW = true;
 
 function RefreshIcon() {
   return <svg fill="none" height="18" viewBox="0 0 17.6299 19.9582" width="18"><path d={svgPaths.p22ee372} fill="#373737" /></svg>;
@@ -39,6 +42,12 @@ export interface EditorContext {
   setTitle: (t: string) => void;
   subtitle: string;
   setSubtitle: (s: string) => void;
+  blocks: Block[];
+  setBlocks: React.Dispatch<React.SetStateAction<Block[]>>;
+  noteImage: NoteImage | null;
+  setNoteImage: (img: NoteImage | null) => void;
+  noteFiles: NoteFile[];
+  setNoteFiles: React.Dispatch<React.SetStateAction<NoteFile[]>>;
 }
 
 const TABS = [
@@ -61,6 +70,13 @@ export default function EditorShell() {
   const startBlank = Boolean((location.state as { typeTitle?: boolean } | null)?.typeTitle);
   const [title, setTitle] = useState(startBlank ? "" : "Cinco hábitos que están transformando la productividad remota en 2026");
   const [subtitle, setSubtitle] = useState(startBlank ? "" : "Equipos distribuidos reportan mejoras de hasta 30% en entregas al adoptar estas prácticas");
+  // Body blocks live here (not in the tab) so the preview and other tabs see the same note.
+  const [blocks, setBlocks] = useState<Block[]>(startBlank ? [] : INITIAL_BLOCKS);
+  const [noteImage, setNoteImage] = useState<NoteImage | null>(null);
+  const [noteFiles, setNoteFiles] = useState<NoteFile[]>([]);
+  const [preview, setPreview] = useState<PreviewMode | null>(null);
+  const [showPreviewMenu, setShowPreviewMenu] = useState(false);
+  const previewRef = useRef<HTMLDivElement>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [showPublishMenu, setShowPublishMenu] = useState(false);
   const [showHeaderDotsMenu, setShowHeaderDotsMenu] = useState(false);
@@ -78,6 +94,7 @@ export default function EditorShell() {
     function handle(e: MouseEvent) {
       if (publishRef.current && !publishRef.current.contains(e.target as Node)) setShowPublishMenu(false);
       if (dotsRef.current && !dotsRef.current.contains(e.target as Node)) setShowHeaderDotsMenu(false);
+      if (previewRef.current && !previewRef.current.contains(e.target as Node)) setShowPreviewMenu(false);
     }
     document.addEventListener("mousedown", handle);
     return () => document.removeEventListener("mousedown", handle);
@@ -85,7 +102,7 @@ export default function EditorShell() {
 
   const activeTab = TABS.find(tab => location.pathname.endsWith("/" + tab.path))?.path || "texto";
 
-  const context: EditorContext = { title, setTitle, subtitle, setSubtitle };
+  const context: EditorContext = { title, setTitle, subtitle, setSubtitle, blocks, setBlocks, noteImage, setNoteImage, noteFiles, setNoteFiles };
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden">
@@ -116,18 +133,25 @@ export default function EditorShell() {
               {showHeaderDotsMenu && (
                 <div className="absolute right-0 top-full mt-1 bg-white rounded-[6px] shadow-lg border border-[#d1d6de] py-1.5 w-[180px] z-50">
                   {PUBLISH_ITEMS.map(item => (
-                    <button key={item} onClick={() => { setShowHeaderDotsMenu(false); if (item === "Cancelar") navigate("/"); }} className={`w-full text-left px-4 h-[34px] text-[14px] font-['Roboto',sans-serif] hover:bg-[#f5f5f5] transition-colors ${item === "Priorizar" ? "text-[#979797]" : "text-[#373737]"}`}>{item}</button>
+                    <button key={item} onClick={() => { setShowHeaderDotsMenu(false); if (item === "Cancelar" || item === "Eliminar") navigate("/"); }} className={`w-full text-left px-4 h-[34px] text-[14px] font-['Roboto',sans-serif] hover:bg-[#f5f5f5] transition-colors ${item === "Priorizar" ? "text-[#979797]" : "text-[#373737]"}`}>{item}</button>
                   ))}
                 </div>
               )}
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            {/* Preview button hidden for now (set SHOW_PREVIEW to bring it back) */}
-            <div className={`${SHOW_PREVIEW ? "flex" : "hidden"} items-center border border-[#dadce0] rounded-[6px] bg-white`}>
-              <button className="flex items-center gap-1 px-2 py-1.5 hover:bg-[#f5f5f5] rounded-l-[6px] transition-colors"><EyeIcon /></button>
+            {/* Preview: eye opens Web preview, caret picks Web / Móvil */}
+            <div ref={previewRef} className={`${SHOW_PREVIEW ? "flex" : "hidden"} relative items-center border border-[#dadce0] rounded-[6px] bg-white`}>
+              <button onClick={() => setPreview("web")} title="Vista previa" className="flex items-center gap-1 px-2 py-1.5 hover:bg-[#f5f5f5] rounded-l-[6px] transition-colors"><EyeIcon /></button>
               <div className="w-px h-5 bg-[#dadce0]" />
-              <button className="px-2 py-1.5 hover:bg-[#f5f5f5] rounded-r-[6px] transition-colors"><CaretDownIcon /></button>
+              <button onClick={() => setShowPreviewMenu(!showPreviewMenu)} title="Elegir vista previa" className={`px-2 py-1.5 rounded-r-[6px] transition-colors ${showPreviewMenu ? "bg-[#f0f0f0]" : "hover:bg-[#f5f5f5]"}`}><CaretDownIcon /></button>
+              {showPreviewMenu && (
+                <div className="absolute right-0 top-full mt-1 bg-white rounded-[6px] shadow-lg border border-[#d1d6de] py-1.5 w-[160px] z-50">
+                  {([["web", "Web"], ["movil", "Móvil"]] as const).map(([m, label]) => (
+                    <button key={m} onClick={() => { setShowPreviewMenu(false); setPreview(m); }} className="w-full text-left px-4 h-[34px] text-[14px] font-['Roboto',sans-serif] text-[#373737] hover:bg-[#f5f5f5] transition-colors">{label}</button>
+                  ))}
+                </div>
+              )}
             </div>
             <div className="relative" ref={publishRef}>
               <div className="flex items-center rounded-[6px] overflow-hidden">
@@ -144,7 +168,7 @@ export default function EditorShell() {
               {showPublishMenu && (
                 <div className="absolute right-0 top-full mt-1 bg-white rounded-[6px] shadow-lg border border-[#d1d6de] py-1.5 w-[180px] z-50">
                   {PUBLISH_ITEMS.map(item => (
-                    <button key={item} onClick={() => { setShowPublishMenu(false); if (item === "Cancelar") navigate("/"); }} className={`w-full text-left px-4 h-[34px] text-[14px] font-['Roboto',sans-serif] hover:bg-[#f5f5f5] transition-colors ${item === "Priorizar" ? "text-[#979797]" : "text-[#373737]"}`}>{item}</button>
+                    <button key={item} onClick={() => { setShowPublishMenu(false); if (item === "Cancelar" || item === "Eliminar") navigate("/"); }} className={`w-full text-left px-4 h-[34px] text-[14px] font-['Roboto',sans-serif] hover:bg-[#f5f5f5] transition-colors ${item === "Priorizar" ? "text-[#979797]" : "text-[#373737]"}`}>{item}</button>
                   ))}
                 </div>
               )}
@@ -182,6 +206,19 @@ export default function EditorShell() {
       <div className="flex-1 overflow-hidden flex flex-col">
         <Outlet context={context} />
       </div>
+
+      {preview && (
+        <NotePreview
+          mode={preview}
+          onModeChange={setPreview}
+          onClose={() => setPreview(null)}
+          title={title}
+          subtitle={subtitle}
+          blocks={blocks}
+          noteImage={noteImage}
+          noteFiles={noteFiles}
+        />
+      )}
     </div>
   );
 }

@@ -1,11 +1,12 @@
 import { useState, useRef, useCallback, useEffect, useLayoutEffect } from "react";
-import { useOutletContext, useLocation } from "react-router";
+import { useOutletContext, useLocation, useNavigate } from "react-router";
 import svgPaths from "../../../imports/MacBookPro161/svg-0qah9wh58v";
 import svgPaths164 from "../../../imports/MacBookPro164/svg-oywnd1b1en";
 import svgPaths1641 from "../../../imports/MacBookPro164-1/svg-c4ntp5eeyk";
 import IconActionsTrash from "../../../imports/IconActionsTrash/index";
 import type { EditorContext } from "../EditorShell";
-import { ImageBlock } from "../../components/ImageBlock";
+import { GalleryBlock } from "../../components/GalleryBlock";
+import { INITIAL_BLOCKS, type Block, type BlockType } from "../../noteData";
 
 // ── Icons ─────────────────────────────────────────────────────────────────────
 
@@ -67,19 +68,11 @@ function SmallPlusIcon() {
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-type BlockType = "paragraph" | "image" | "code" | "quote" | "insert" | "numbered-list" | "bullet-list" | "chronology" | "video" | "attachment";
-
-interface Block {
-  id: string;
-  type: BlockType;
-  content: string;
-  demo?: boolean; // image block driven by the demo script
-}
 
 function newId() { return crypto.randomUUID(); }
 
 const BLOCK_PALETTE = [
-  { type: "image" as BlockType, icon: <ImageIcon />, label: "Imagen" },
+  { type: "image" as BlockType, icon: <ImageIcon />, label: "Galería" },
   { type: "code" as BlockType, icon: <CodeBlockIcon />, label: "Código" },
   { type: "quote" as BlockType, icon: <QuoteIcon />, label: "Cita" },
   { type: "insert" as BlockType, icon: <CardTextIcon />, label: "Insertar" },
@@ -344,37 +337,22 @@ const DEMO_TITLE = "Cinco hábitos que están transformando la productividad rem
 const DEMO_SUBTITLE = "Equipos distribuidos reportan mejoras de hasta 30% en entregas al adoptar estas prácticas";
 
 export default function EditorDeTexto() {
-  const { title, setTitle, subtitle, setSubtitle } = useOutletContext<EditorContext>();
+  const { title, setTitle, subtitle, setSubtitle, blocks, setBlocks } = useOutletContext<EditorContext>();
 
-  const INITIAL_BLOCKS: Block[] = [
-    { id: "b1",  type: "paragraph", content: "<strong>El cambio ya no es una tendencia, es la norma</strong>" },
-    { id: "b2",  type: "paragraph", content: "El trabajo remoto dejó de ser una excepción para convertirse en la norma en buena parte de las industrias tecnológicas. Sin embargo, no todos los equipos logran los mismos resultados. Un estudio reciente identificó cinco hábitos clave que diferencian a los equipos de alto rendimiento de aquellos que siguen luchando contra la desorganización y el agotamiento por videollamadas." },
-    { id: "b3",  type: "paragraph", content: "<strong>1. Bloques de tiempo sin reuniones</strong>" },
-    { id: "b4",  type: "paragraph", content: "Los equipos más productivos reservan al menos dos bloques diarios de trabajo profundo, sin interrupciones ni notificaciones. Esto permite avanzar en tareas complejas sin el costo cognitivo de cambiar constantemente de contexto." },
-    { id: "b5",  type: "paragraph", content: "<strong>2. Documentación asíncrona por defecto</strong>" },
-    { id: "b6",  type: "paragraph", content: "En lugar de depender de reuniones para transmitir información, estos equipos documentan decisiones, procesos y actualizaciones en espacios compartidos. Cualquier persona puede ponerse al día sin necesidad de agendar una llamada." },
-    { id: "b7",  type: "paragraph", content: "<strong>3. Checkpoints semanales breves</strong>" },
-    { id: "b8",  type: "paragraph", content: "No se trata de eliminar las reuniones, sino de hacerlas más eficientes. Un checkpoint de 15 minutos una vez por semana suele ser suficiente para alinear prioridades sin consumir horas productivas." },
-    { id: "b9",  type: "paragraph", content: "<strong>4. Límites claros de disponibilidad</strong>" },
-    { id: "b10", type: "paragraph", content: "Definir horarios de conexión y desconexión —y respetarlos— reduce el agotamiento y mejora la calidad del trabajo entregado. Los equipos de alto rendimiento normalizan decir \"fuera de horario\" sin culpa." },
-    { id: "b11", type: "paragraph", content: "<strong>5. Herramientas compartidas de seguimiento</strong>" },
-    { id: "b12", type: "paragraph", content: "El uso de tableros visibles para todo el equipo elimina la necesidad de preguntar constantemente \"¿cómo va esto?\" y da visibilidad real del progreso de cada persona." },
-    { id: "b13", type: "paragraph", content: "<strong>Resultados medibles</strong>" },
-    { id: "b14", type: "paragraph", content: "Los equipos que adoptaron al menos tres de estas prácticas reportaron una mejora del 30% en cumplimiento de plazos durante los últimos seis meses, junto con una reducción notable en el número de reuniones semanales. El dato más interesante: la satisfacción laboral también subió, sugiriendo que estos hábitos no solo mejoran los números, sino también la experiencia diaria del equipo." },
-  ];
 
   // Arrived by clicking the empty title on "Nueva Nota": demo mode types title + subtitle, then reveals the body.
   const location = useLocation();
   const autoType = Boolean((location.state as { typeTitle?: boolean } | null)?.typeTitle);
 
-  const [blocks, setBlocks] = useState<Block[]>(autoType ? [] : INITIAL_BLOCKS);
   const [focusedBlockId, setFocusedBlockId] = useState<string | null>(null);
   const [hoveredBlockIndex, setHoveredBlockIndex] = useState<number | null>(null);
   const [openPaletteIndex, setOpenPaletteIndex] = useState<number | null>(null);
   // Pointer-based reorder: grab the handle, the block lifts and follows the cursor,
   // a blue line marks where it will land. (Native HTML5 drag fights with contentEditable.)
+  const hoverLeaveTimer = useRef<number | undefined>(undefined);
   const [drag, setDrag] = useState<{ from: number; dy: number; drop: number } | null>(null);
   const [showDeleteAlert, setShowDeleteAlert] = useState(false);
+  const navigate = useNavigate();
 
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const subtitleRef = useRef<HTMLTextAreaElement>(null);
@@ -448,7 +426,7 @@ export default function EditorDeTexto() {
       setDemoHighlight(null);
       setOpenPaletteIndex(null);
       setHoveredBlockIndex(null);
-      setBlocks(prev => { const next = [...prev]; next.splice(target + 1, 0, { id, type: "image", content: "", demo: true }); return next; });
+      setBlocks(prev => { const next = [...prev]; next.splice(target + 1, 0, { id, type: "image", content: "", demo: "auto" }); return next; });
       at(80, () => scrollToCenter(document.querySelector<HTMLElement>(`[data-image-block="${id}"]`)));
     });
   }, []);
@@ -499,7 +477,9 @@ export default function EditorDeTexto() {
   const insertBlock = useCallback((afterIndex: number, type: BlockType, focus = false) => {
     const id = newId();
     if (focus) pendingFocusRef.current = id;
-    setBlocks(prev => { const next = [...prev]; next.splice(afterIndex + 1, 0, { id, type, content: "" }); return next; });
+    // Galleries inserted from "+" come prefilled with the sample photos, captions and credits.
+    const block: Block = type === "image" ? { id, type, content: "", demo: "prefill" } : { id, type, content: "" };
+    setBlocks(prev => { const next = [...prev]; next.splice(afterIndex + 1, 0, block); return next; });
   }, []);
 
   const insertBlockAtStart = useCallback((type: BlockType, focus = false) => {
@@ -653,8 +633,13 @@ export default function EditorDeTexto() {
             data-block-row
             className={`relative ${autoType ? "animate-in fade-in slide-in-from-bottom-2 duration-500" : ""} ${drag?.from === i ? "z-20 bg-white rounded-[6px] shadow-[0_8px_24px_rgba(0,0,0,0.14)] opacity-95" : ""}`}
             style={drag?.from === i ? { transform: `translateY(${drag.dy}px)` } : undefined}
-            onMouseEnter={() => !drag && setHoveredBlockIndex(i)}
-            onMouseLeave={() => !drag && setHoveredBlockIndex(null)}
+            onMouseEnter={() => { if (drag) return; clearTimeout(hoverLeaveTimer.current); setHoveredBlockIndex(i); }}
+            onMouseLeave={() => {
+              if (drag) return;
+              // Small grace period so the pointer can travel to the + / handle without them vanishing.
+              clearTimeout(hoverLeaveTimer.current);
+              hoverLeaveTimer.current = window.setTimeout(() => setHoveredBlockIndex(h => (h === i ? null : h)), 300);
+            }}
           >
             {/* Drop indicator (above this block) */}
             {drag && drag.drop === i && drag.drop !== drag.from && drag.drop !== drag.from + 1 && (
@@ -664,6 +649,9 @@ export default function EditorDeTexto() {
             {drag && i === blocks.length - 1 && drag.drop === blocks.length && drag.from !== i && (
               <div className="absolute -bottom-[2px] left-0 right-0 h-[3px] bg-[#5c96f6] rounded pointer-events-none z-10" />
             )}
+
+            {/* Invisible hover bridge over the left gutter, so moving from the text to + / ≡ keeps the row hovered */}
+            <div className="absolute top-0 bottom-0 -left-[100px] w-[100px]" aria-hidden />
 
             {/* Left gutter controls */}
             <div
@@ -709,7 +697,7 @@ export default function EditorDeTexto() {
 
             {block.type === "image" ? (
               <div data-image-block={block.id}>
-                <ImageBlock
+                <GalleryBlock
                   content={block.content}
                   demo={block.demo}
                   onChange={(c) => updateBlockContent(block.id, c)}
@@ -757,8 +745,8 @@ export default function EditorDeTexto() {
               </svg>
             </div>
             <div>
-              <p className="text-[15px] font-semibold text-[#1f2937]">¿Eliminar contenido?</p>
-              <p className="text-[13px] text-[#6b7280] mt-1">El contenido seleccionado será eliminado. Esta acción no se puede deshacer.</p>
+              <p className="text-[15px] font-semibold text-[#1f2937]">¿Eliminar nota?</p>
+              <p className="text-[13px] text-[#6b7280] mt-1">Se borrará todo el contenido de esta nota. Esta acción no se puede deshacer.</p>
             </div>
           </div>
           <div className="flex justify-end gap-2 pt-2">
@@ -769,7 +757,7 @@ export default function EditorDeTexto() {
               Cancelar
             </button>
             <button
-              onClick={() => { document.execCommand("delete"); setShowDeleteAlert(false); }}
+              onClick={() => { setShowDeleteAlert(false); navigate("/"); /* Eliminar = discard the note and start over */ }}
               className="px-4 py-2 text-[14px] text-white bg-[#f44336] hover:bg-[#d32f2f] rounded-[6px] transition-colors"
             >
               Eliminar
