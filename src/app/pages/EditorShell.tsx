@@ -3,7 +3,8 @@ import { Outlet, useNavigate, useLocation } from "react-router";
 import svgPaths from "../../imports/MacBookPro161/svg-0qah9wh58v";
 
 import NotePreview, { type PreviewMode } from "../components/NotePreview";
-import { INITIAL_BLOCKS, type Block, type NoteFile, type NoteImage } from "../noteData";
+import { INITIAL_BLOCKS, type Article, type Block, type GalleryPhoto, type NoteFile, type NoteImage, type Video } from "../noteData";
+import cloudSavedIcon from "../../assets/icons/guardado.svg";
 
 const SHOW_PREVIEW = true;
 
@@ -48,6 +49,12 @@ export interface EditorContext {
   setNoteImage: (img: NoteImage | null) => void;
   noteFiles: NoteFile[];
   setNoteFiles: React.Dispatch<React.SetStateAction<NoteFile[]>>;
+  gallery: GalleryPhoto[];
+  setGallery: React.Dispatch<React.SetStateAction<GalleryPhoto[]>>;
+  related: Article[];
+  setRelated: React.Dispatch<React.SetStateAction<Article[]>>;
+  video: Video | null;
+  setVideo: (v: Video | null) => void;
 }
 
 const TABS = [
@@ -74,6 +81,9 @@ export default function EditorShell() {
   const [blocks, setBlocks] = useState<Block[]>(startBlank ? [] : INITIAL_BLOCKS);
   const [noteImage, setNoteImage] = useState<NoteImage | null>(null);
   const [noteFiles, setNoteFiles] = useState<NoteFile[]>([]);
+  const [gallery, setGallery] = useState<GalleryPhoto[]>([]);
+  const [related, setRelated] = useState<Article[]>([]);
+  const [video, setVideo] = useState<Video | null>(null);
   const [preview, setPreview] = useState<PreviewMode | null>(null);
   const [showPreviewMenu, setShowPreviewMenu] = useState(false);
   const previewRef = useRef<HTMLDivElement>(null);
@@ -84,11 +94,19 @@ export default function EditorShell() {
   const publishRef = useRef<HTMLDivElement>(null);
   const dotsRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
+  // Autosave: "Guardando..." with a spinning icon, then "Guardado" with the cloud (Figma AutoSave/Saved).
+  // Runs every minute, and also shortly after the note changes.
+  const saveTimer = useRef<number>();
+  const runSave = () => {
     setIsSaving(true);
-    const t = setTimeout(() => setIsSaving(false), 1200);
-    return () => clearTimeout(t);
-  }, [title, subtitle]);
+    clearTimeout(saveTimer.current);
+    saveTimer.current = window.setTimeout(() => setIsSaving(false), 1800);
+  };
+  useEffect(() => {
+    const id = window.setInterval(runSave, 60_000);
+    return () => { clearInterval(id); clearTimeout(saveTimer.current); };
+  }, []);
+  useEffect(() => { runSave(); }, [title, subtitle, blocks, noteImage, noteFiles, gallery, related, video]);
 
   useEffect(() => {
     function handle(e: MouseEvent) {
@@ -102,7 +120,7 @@ export default function EditorShell() {
 
   const activeTab = TABS.find(tab => location.pathname.endsWith("/" + tab.path))?.path || "texto";
 
-  const context: EditorContext = { title, setTitle, subtitle, setSubtitle, blocks, setBlocks, noteImage, setNoteImage, noteFiles, setNoteFiles };
+  const context: EditorContext = { title, setTitle, subtitle, setSubtitle, blocks, setBlocks, noteImage, setNoteImage, noteFiles, setNoteFiles, gallery, setGallery, related, setRelated, video, setVideo };
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden">
@@ -123,8 +141,10 @@ export default function EditorShell() {
             <span className="bg-[#fdecea] text-black text-[12px] font-medium px-2 py-1 rounded-full">SEO 1.7</span>
             <span className="bg-[#e0f2f1] text-black text-[12px] font-medium px-2 py-1 rounded-full">UX 8.9</span>
             <div className="flex items-center gap-1 text-[#373737] text-[12px]">
-              <RefreshIcon />
-              <span className="inline-block w-[58px]">{isSaving ? "Salvando..." : "Guardado"}</span>
+              {isSaving
+                ? <span className="animate-spin inline-flex"><RefreshIcon /></span>
+                : <img src={cloudSavedIcon} alt="" width={18} height={18} className="animate-in fade-in zoom-in-75 duration-200" />}
+              <span className={`inline-block w-[70px] ${isSaving ? "text-[#373737]" : "text-[#6d757d]"}`}>{isSaving ? "Guardando..." : "Guardado"}</span>
             </div>
             <div className="relative" ref={dotsRef}>
               <button onClick={() => setShowHeaderDotsMenu(!showHeaderDotsMenu)} className="p-1 rounded hover:bg-[#f0f0f0] transition-colors">
@@ -217,6 +237,9 @@ export default function EditorShell() {
           blocks={blocks}
           noteImage={noteImage}
           noteFiles={noteFiles}
+          gallery={gallery}
+          related={related}
+          video={video}
         />
       )}
     </div>

@@ -1,4 +1,5 @@
-import type { Block, NoteFile, NoteImage } from "../noteData";
+import type { Article, Block, GalleryPhoto, NoteFile, NoteImage, Video } from "../noteData";
+import { VideoPlayer } from "./VideoPlayer";
 import { FileBadge } from "./ImageUploadModal";
 import { CroppedImage } from "./CroppedImage";
 import { GalleryView, parseGallery } from "./GalleryBlock";
@@ -19,7 +20,7 @@ function Logo({ small }: { small?: boolean }) {
   );
 }
 
-function Article({ title, subtitle, blocks, mobile, noteImage, noteFiles = [] }: { title: string; subtitle: string; blocks: Block[]; mobile?: boolean; noteImage?: NoteImage | null; noteFiles?: NoteFile[] }) {
+function Article({ title, subtitle, blocks, mobile, noteImage, noteFiles = [], gallery = [], related = [], video = null }: { title: string; subtitle: string; blocks: Block[]; mobile?: boolean; noteImage?: NoteImage | null; noteFiles?: NoteFile[]; gallery?: GalleryPhoto[]; related?: Article[]; video?: Video | null }) {
   return (
     <article className={`${mobile ? "px-5 py-6" : "max-w-[720px] mx-auto px-6 py-12"} font-['Roboto',sans-serif] text-[#1f2937]`}>
       <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[#4285f4]">Tecnología</p>
@@ -63,6 +64,22 @@ function Article({ title, subtitle, blocks, mobile, noteImage, noteFiles = [] }:
           return <p key={b.id} className="mb-5 [&_strong]:font-semibold [&_strong]:text-[#111827]" dangerouslySetInnerHTML={{ __html: b.content }} />;
         })}
       </div>
+      {video && (
+        <section className={mobile ? "mt-8 -mx-5" : "mt-10"}>
+          <VideoPlayer video={video} />
+          <p className={`${mobile ? "px-5" : ""} mt-2 text-[13px] text-[#6b7280]`}>{video.title}</p>
+        </section>
+      )}
+
+      {gallery.length > 0 && (
+        <section className={mobile ? "mt-8" : "mt-10"}>
+          <GalleryView
+            mobile={mobile}
+            gallery={{ title: "Galería", summary: `${gallery.length} ${gallery.length === 1 ? "foto" : "fotos"}`, type: "carrousel", size: "completo", photos: gallery.map(g => ({ id: g.id, src: g.src, fileName: g.fileName, fileSize: g.fileSize, author: g.author, caption: g.caption, tags: g.tags })) }}
+          />
+        </section>
+      )}
+
       {noteFiles.length > 0 && (
         <section className="mt-8 pt-6 border-t border-[#e5e7eb] flex flex-col gap-4">
           <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[#6b7280]">Documentos</p>
@@ -87,11 +104,24 @@ function Article({ title, subtitle, blocks, mobile, noteImage, noteFiles = [] }:
           )}
         </section>
       )}
+      {related.length > 0 && (
+        <section className="mt-10 pt-6 border-t-2 border-[#1f2937]">
+          <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[#1f2937] mb-3">Te puede interesar</p>
+          <ul className={mobile ? "flex flex-col" : "grid grid-cols-2 gap-x-8"}>
+            {related.map(r => (
+              <li key={r.id} className="py-3 border-b border-[#e5e7eb]">
+                <span className="block text-[11px] uppercase tracking-wide text-[#4285f4]">{r.section}</span>
+                <a className="block text-[15px] font-['Georgia',serif] font-bold text-[#1f2937] leading-snug hover:underline cursor-pointer">{r.title}</a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </article>
   );
 }
 
-export default function NotePreview({ mode, onModeChange, onClose, title, subtitle, blocks, noteImage, noteFiles }: {
+export default function NotePreview({ mode, onModeChange, onClose, title, subtitle, blocks, noteImage, noteFiles, gallery, related, video }: {
   mode: PreviewMode;
   onModeChange: (m: PreviewMode) => void;
   onClose: () => void;
@@ -100,6 +130,9 @@ export default function NotePreview({ mode, onModeChange, onClose, title, subtit
   blocks: Block[];
   noteImage?: NoteImage | null;
   noteFiles?: NoteFile[];
+  gallery?: GalleryPhoto[];
+  related?: Article[];
+  video?: Video | null;
 }) {
   return (
     <div className="fixed inset-0 z-[100] flex flex-col bg-[#f1f3f4] animate-in fade-in duration-200">
@@ -135,7 +168,7 @@ export default function NotePreview({ mode, onModeChange, onClose, title, subtit
               <button className="h-9 px-4 rounded-full bg-[#1f2937] text-white text-[13px] font-medium">Suscríbete</button>
             </div>
           </header>
-          <Article title={title} subtitle={subtitle} blocks={blocks} noteImage={noteImage} noteFiles={noteFiles} />
+          <Article title={title} subtitle={subtitle} blocks={blocks} noteImage={noteImage} noteFiles={noteFiles} gallery={gallery} related={related} video={video} />
         </div>
       ) : (
         <div className="flex-1 overflow-y-auto flex justify-center py-8">
@@ -153,7 +186,7 @@ export default function NotePreview({ mode, onModeChange, onClose, title, subtit
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="6.5" stroke="#1f2937" strokeWidth="1.8" /><path d="M16 16l4 4" stroke="#1f2937" strokeWidth="1.8" strokeLinecap="round" /></svg>
               </header>
               <div className="flex-1 overflow-y-auto">
-                <Article title={title} subtitle={subtitle} blocks={blocks} noteImage={noteImage} noteFiles={noteFiles} mobile />
+                <Article title={title} subtitle={subtitle} blocks={blocks} noteImage={noteImage} noteFiles={noteFiles} gallery={gallery} related={related} video={video} mobile />
               </div>
             </div>
           </div>

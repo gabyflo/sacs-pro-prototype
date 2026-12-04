@@ -32,7 +32,7 @@ const loadSize = (src: string) => new Promise<{ w: number; h: number }>(res => {
   im.src = src;
 });
 
-function Icon({ name }: { name: "computer" | "drive" | "url" | "close" }) {
+export function Icon({ name }: { name: "computer" | "drive" | "url" | "close" }) {
   const p = { stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, fill: "none" };
   return (
     <svg width="18" height="18" viewBox="0 0 24 24">
@@ -44,7 +44,7 @@ function Icon({ name }: { name: "computer" | "drive" | "url" | "close" }) {
   );
 }
 
-function FloatSelect({ label, value, options, onChange }: { label: string; value: string; options: [string, string][]; onChange: (v: string) => void }) {
+export function FloatSelect({ label, value, options, onChange }: { label: string; value: string; options: [string, string][]; onChange: (v: string) => void }) {
   return (
     <label className="relative block border border-[#dadce0] rounded-[6px] px-3 pt-1.5 pb-1.5 bg-white">
       <span className="block text-[11px] text-[#6b7280] leading-4">{label}</span>

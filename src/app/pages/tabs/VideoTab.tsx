@@ -1,94 +1,79 @@
 import { useState } from "react";
+import { useOutletContext } from "react-router";
+import type { EditorContext } from "../EditorShell";
+import { VIDEOS } from "../../noteData";
+import { VideoPlayer, VideoSearchModal } from "../../components/VideoPlayer";
 
-function PlayIcon() {
-  return (
-    <svg width="48" height="48" viewBox="0 0 48 48" fill="none">
-      <circle cx="24" cy="24" r="23" fill="#ff0000" opacity="0.9"/>
-      <polygon points="19,14 38,24 19,34" fill="white"/>
-    </svg>
-  );
-}
+// "Video" tab, following the Figma "6-Video" flow:
+// 00 ID Video + Validar | Buscar → 04 valid ID shows the player / 05 "El ID del video no existe."
+// Buscar opens the search modal (01–03) and fills the ID with the chosen video.
 
 export default function VideoTab() {
-  const [videoId, setVideoId] = useState("JW56981");
-  const [validated, setValidated] = useState(false);
+  const { video, setVideo } = useOutletContext<EditorContext>();
+  const [id, setId] = useState(video?.id ?? "");
+  const [status, setStatus] = useState<"idle" | "checking" | "error" | "valid">(video ? "valid" : "idle");
+  const [searchOpen, setSearchOpen] = useState(false);
 
-  function handleValidate() {
-    if (videoId.trim()) setValidated(true);
+  function validate(value = id) {
+    const v = value.trim();
+    if (!v) return;
+    setStatus("checking");
+    window.setTimeout(() => {
+      const found = VIDEOS.find(x => x.id.toLowerCase() === v.toLowerCase());
+      if (found) { setVideo(found); setId(found.id); setStatus("valid"); }
+      else { setVideo(null); setStatus("error"); }
+    }, 600);
   }
 
   return (
-    <div className="flex-1 overflow-y-auto font-['Roboto',sans-serif]">
-      {/* Header */}
-      <div className="flex items-center justify-between px-6 py-4 border-b border-[#dee2e6]">
-        <span className="text-[18px] font-semibold text-[#2d353c]">Video</span>
-        <div className="flex items-center gap-2">
-          {/* ID Video input group */}
-          <div className="flex items-center gap-2">
-            <span className="text-[13px] text-[#6b7280] shrink-0">ID Video:</span>
-            <input
-              type="text"
-              value={videoId}
-              onChange={e => { setVideoId(e.target.value); setValidated(false); }}
-              placeholder="JW56981"
-              className="border border-[#dadce0] rounded-[6px] px-3 py-2 text-[14px] text-[#2d353c] w-[220px] focus:outline-none focus:border-[#5c96f6] transition-colors"
-            />
-            <button
-              onClick={handleValidate}
-              className="border border-[#4285f4] text-[#4285f4] rounded-[6px] px-4 py-2 text-[14px] hover:bg-[#e8f0fe] transition-colors"
-            >
-              Validar
-            </button>
-          </div>
-
-          {/* Vertical divider */}
-          <div className="w-px h-6 bg-[#dadce0] mx-1" />
-
-          <button className="border border-[#dadce0] rounded-[6px] px-4 py-2 text-[14px] text-[#2d353c] hover:bg-[#f5f5f5] transition-colors">
-            Buscar
-          </button>
-        </div>
-      </div>
-
-      {/* Body */}
-      <div className="px-6 py-6">
-        <div className="max-w-[800px] mx-auto flex flex-col gap-3">
-          {/* Video placeholder */}
-          <div
-            className="bg-[#1a1a2e] rounded-[4px] relative flex items-center justify-center overflow-hidden"
-            style={{ aspectRatio: "16/9" }}
-          >
-            {/* Thumbnail-style gradient overlay */}
-            <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-black/60" />
-
-            {/* Play button */}
-            <div className="relative z-10">
-              <PlayIcon />
-            </div>
-
-            {/* Mock title at bottom */}
-            <div className="absolute bottom-4 left-4 right-4 z-10">
-              <p className="text-white text-[14px] font-medium leading-snug line-clamp-2">
-                How to Add Pinterest Feed to Your Website
-              </p>
-              {validated && videoId && (
-                <p className="text-white/60 text-[12px] mt-1">ID: {videoId}</p>
+    <div className="flex-1 overflow-y-auto font-['Roboto',sans-serif] bg-white">
+      {/* Header: ID Video + Validar | Buscar */}
+      <div className="flex flex-wrap items-center justify-between gap-4 px-10 min-h-[82px] py-3 border-b border-[#dee2e6]">
+        <span className="text-[20px] font-semibold text-[#2d353c]">Video</span>
+        <div className="flex items-center gap-4">
+          <form onSubmit={e => { e.preventDefault(); validate(); }} className="flex items-start gap-3">
+            <span className="text-[14px] font-semibold text-[#2d353c] leading-10">ID Video</span>
+            <div className="relative">
+              <input
+                value={id}
+                onChange={e => { setId(e.target.value); setStatus("idle"); }}
+                onFocus={() => !id && setId(VIDEOS[0].id)}
+                placeholder="Identificador del video en JWPlayer"
+                className={`w-[300px] h-10 px-3 rounded-[4px] border text-[13px] text-[#2d353c] placeholder:text-[#adb5bd] outline-none transition-colors ${status === "error" ? "border-[#ea4335]" : status === "valid" ? "border-[#00acac] pr-9" : "border-[#c4c7cc] focus:border-[#00acac]"}`}
+              />
+              {status === "valid" && (
+                <>
+                  <svg className="absolute right-3 top-3 animate-in zoom-in-50 duration-200" width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="8" fill="#00acac" /><path d="M4.5 8.2l2.3 2.3 4.7-4.9" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                  <p className="absolute left-0 top-full mt-1 text-[11px] text-[#00897b] whitespace-nowrap animate-in fade-in slide-in-from-top-1">ID válido · video encontrado en JWPlayer</p>
+                </>
               )}
+              {status === "error" && <p className="absolute left-0 top-full mt-1 text-[11px] text-[#ea4335] animate-in fade-in slide-in-from-top-1">El ID del video no existe.</p>}
             </div>
-          </div>
-
-          {/* Status message */}
-          {validated && (
-            <div className="flex items-center gap-2 text-[13px] text-[#22c55e]">
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-                <circle cx="7" cy="7" r="6.5" stroke="#22c55e" strokeWidth="1.2"/>
-                <path d="M4 7l2 2 4-4" stroke="#22c55e" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/>
-              </svg>
-              Video validado correctamente.
-            </div>
-          )}
+            <button type="submit" disabled={!id.trim() || status === "checking"} className={`h-9 mt-0.5 px-3 rounded-[4px] border text-[13px] transition-colors ${id.trim() ? "border-[#348fe2] text-[#348fe2] hover:bg-[#e8f0fe]" : "border-[#dadce0] text-[#adb5bd]"}`}>
+              {status === "checking" ? <span className="inline-block w-4 h-4 border-2 border-[#348fe2] border-t-transparent rounded-full animate-spin align-middle" /> : "Validar"}
+            </button>
+          </form>
+          <span className="w-px h-11 bg-[#dadce0]" />
+          <button onClick={() => setSearchOpen(true)} className="h-9 px-4 border border-[#c4c7cc] rounded-[6px] text-[14px] text-[#2d353c] hover:bg-[#f5f5f5]">Buscar</button>
         </div>
       </div>
+
+      {video ? (
+        /* 04 – valid ID: player */
+        <div className="px-10 py-10 flex flex-col items-center gap-3 animate-in fade-in duration-300">
+          <VideoPlayer video={video} className="w-full max-w-[703px]" />
+          <div className="w-full max-w-[703px] flex items-center justify-between text-[12px] text-[#6b7280]">
+            <span><b className="text-[#2d353c]">{video.title}</b> · {video.date}</span>
+            <button onClick={() => { setVideo(null); setId(""); setStatus("idle"); }} className="text-[#d93025] hover:underline">Quitar video</button>
+          </div>
+        </div>
+      ) : (
+        status !== "error" && (
+          <p className="px-10 pt-8 text-[13px] text-[#9aa0a6]">Escribe el ID de JWPlayer y pulsa <b>Validar</b>, o usa <b>Buscar</b> para elegir un video de la librería.</p>
+        )
+      )}
+
+      <VideoSearchModal open={searchOpen} onClose={() => setSearchOpen(false)} onAccept={v => { setSearchOpen(false); setId(v.id); validate(v.id); }} />
     </div>
   );
 }
